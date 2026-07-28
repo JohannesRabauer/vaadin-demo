@@ -14,6 +14,9 @@ import com.vaadin.flow.component.badge.BadgeVariant;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
+import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.Grid.SelectionMode;
 import com.vaadin.flow.component.grid.GridVariant;
@@ -24,6 +27,9 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.component.select.Select;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.provider.ListDataView;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouteAlias;
@@ -117,23 +123,100 @@ public class DashboardView extends View {
     }
 
     /**
-     * Grid listing recent orders with ID, customer, amount, status, and date columns.
+     * Grid listing recent orders with ID, customer, amount, status, date, and actions columns.
      */
     private Grid<SampleData.Order> createOrdersGrid() {
         DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy");
         Grid<SampleData.Order> grid = new Grid<>(SampleData.Order.class, false);
+
+        ListDataView<SampleData.Order, ?> dataView = grid.setItems(SampleData.orders());
 
         grid.addColumn(SampleData.Order::id).setHeader("Order ID").setAutoWidth(true).setFlexGrow(0).setSortable(true);
         grid.addColumn(SampleData.Order::customer).setHeader("Customer").setFlexGrow(1).setSortable(true);
         grid.addColumn(SampleData.Order::amount).setHeader("Amount").setAutoWidth(true).setFlexGrow(0);
         grid.addComponentColumn(o -> createStatusBadge(o.status())).setHeader("Status").setWidth("7rem").setFlexGrow(0);
         grid.addColumn(o -> o.date().format(dateTimeFormatter)).setHeader("Date").setAutoWidth(true).setFlexGrow(0).setSortable(true);
+        grid.addComponentColumn(order -> createOrderActions(order, dataView, grid)).setAutoWidth(true).setFlexGrow(0).setFrozenToEnd(true);
 
         grid.addThemeVariants(GridVariant.NO_BORDER);
         grid.setSelectionMode(SelectionMode.NONE);
         grid.setHeightFull();
-        grid.setItems(SampleData.orders());
         return grid;
+    }
+
+    /**
+     * Edit and delete action buttons for a single order row.
+     */
+    private Div createOrderActions(SampleData.Order order, ListDataView<SampleData.Order, ?> dataView, Grid<SampleData.Order> grid) {
+        Button edit = new Button(Lucide.SQUARE_PEN.create(), e -> openOrderDialog(order, dataView, grid));
+        edit.addThemeVariants(ButtonVariant.TERTIARY);
+        edit.setAriaLabel("Edit");
+        edit.setTooltipText("Edit");
+
+        Button delete = new Button(Lucide.TRASH_2.create(), e -> confirmDeleteOrder(order, dataView));
+        delete.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.ERROR);
+        delete.setAriaLabel("Delete");
+        delete.setTooltipText("Delete");
+
+        Div actions = new Div(edit, delete);
+        actions.addClassName("order-actions");
+        return actions;
+    }
+
+    /**
+     * Opens a dialog to edit the given order, updating the grid on save.
+     */
+    private void openOrderDialog(SampleData.Order order, ListDataView<SampleData.Order, ?> dataView, Grid<SampleData.Order> grid) {
+        TextField customer = new TextField("Customer");
+        customer.setValue(order.customer());
+
+        TextField amount = new TextField("Amount");
+        amount.setValue(order.amount());
+
+        Select<String> status = new Select<>();
+        status.setLabel("Status");
+        status.setItems("Pending", "Processing", "Completed", "Failed");
+        status.setValue(order.status());
+
+        FormLayout form = new FormLayout(customer, amount, status);
+
+        Dialog dialog = new Dialog(form);
+        dialog.setHeaderTitle("Edit Order " + order.id());
+        dialog.setWidth("360px");
+
+        Button save = new Button("Save", e -> {
+            SampleData.Order updated = new SampleData.Order(
+                    order.id(), customer.getValue(), amount.getValue(), status.getValue(), order.date());
+            dataView.addItemAfter(updated, order);
+            dataView.removeItem(order);
+            grid.getDataProvider().refreshAll();
+            dialog.close();
+            Notifications.show("Order " + order.id() + " updated successfully", NotificationVariant.SUCCESS);
+        });
+        save.addThemeVariants(ButtonVariant.PRIMARY);
+
+        Button cancel = new Button("Cancel", e -> dialog.close());
+        cancel.addThemeVariants(ButtonVariant.TERTIARY);
+
+        dialog.getFooter().add(cancel, save);
+        dialog.open();
+    }
+
+    /**
+     * Shows a confirmation dialog before permanently deleting an order.
+     */
+    private void confirmDeleteOrder(SampleData.Order order, ListDataView<SampleData.Order, ?> dataView) {
+        ConfirmDialog confirm = new ConfirmDialog();
+        confirm.setHeader("Delete " + order.id() + "?");
+        confirm.setText("This will permanently remove the order for " + order.customer() + ". This action cannot be undone.");
+        confirm.setCancelable(true);
+        confirm.setConfirmText("Delete");
+        confirm.setConfirmButtonTheme("error primary");
+        confirm.addConfirmListener(e -> {
+            dataView.removeItem(order);
+            Notifications.show("Order " + order.id() + " deleted", NotificationVariant.ERROR);
+        });
+        confirm.open();
     }
 
     /**
