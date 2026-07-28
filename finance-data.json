@@ -1,0 +1,22 @@
+[ {
+  "id" : "09e56e00-efb1-4819-b482-b983f0c79265",
+  "date" : "2026-07-28",
+  "description" : "Test",
+  "amount" : 10,
+  "type" : "EXPENSE",
+  "signedAmount" : -10
+}, {
+  "id" : "09ed52fc-6bc2-4032-939a-c6978029edfd",
+  "date" : "2026-07-28",
+  "description" : "Test2",
+  "amount" : 100,
+  "type" : "INCOME",
+  "signedAmount" : 100
+}, {
+  "id" : "97de4e33-ea8e-415e-93df-b9492155bd51",
+  "date" : "2026-07-20",
+  "description" : "Test3",
+  "amount" : 50,
+  "type" : "EXPENSE",
+  "signedAmount" : -50
+} ]
