@@ -14,6 +14,10 @@ import com.vaadin.flow.component.badge.BadgeVariant;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
+import com.vaadin.flow.component.datepicker.DatePicker;
+import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.Grid.SelectionMode;
 import com.vaadin.flow.component.grid.GridVariant;
@@ -24,11 +28,15 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.component.select.Select;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.provider.ListDataView;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouteAlias;
 
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 
 
 @Route("")
@@ -117,7 +125,7 @@ public class DashboardView extends View {
     }
 
     /**
-     * Grid listing recent orders with ID, customer, amount, status, and date columns.
+     * Grid listing recent orders with ID, customer, amount, status, date, and action columns.
      */
     private Grid<SampleData.Order> createOrdersGrid() {
         DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy");
@@ -129,11 +137,93 @@ public class DashboardView extends View {
         grid.addComponentColumn(o -> createStatusBadge(o.status())).setHeader("Status").setWidth("7rem").setFlexGrow(0);
         grid.addColumn(o -> o.date().format(dateTimeFormatter)).setHeader("Date").setAutoWidth(true).setFlexGrow(0).setSortable(true);
 
+        ListDataView<SampleData.Order, ?> dataView = grid.setItems(new ArrayList<>(SampleData.orders()));
+
+        grid.addComponentColumn(order -> {
+            Button edit = new Button(Lucide.SQUARE_PEN.create(), e -> openEditOrderDialog(order, dataView));
+            edit.addThemeVariants(ButtonVariant.TERTIARY);
+            edit.setAriaLabel("Edit");
+            edit.setTooltipText("Edit");
+
+            Button delete = new Button(Lucide.TRASH_2.create(), e -> confirmDeleteOrder(order, dataView));
+            delete.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.ERROR);
+            delete.setAriaLabel("Delete");
+            delete.setTooltipText("Delete");
+
+            Div actions = new Div(edit, delete);
+            actions.addClassName("order-actions");
+            return actions;
+        }).setAutoWidth(true).setFlexGrow(0).setFrozenToEnd(true);
+
         grid.addThemeVariants(GridVariant.NO_BORDER);
         grid.setSelectionMode(SelectionMode.NONE);
         grid.setHeightFull();
-        grid.setItems(SampleData.orders());
         return grid;
+    }
+
+    /**
+     * Opens a dialog to edit an existing order.
+     */
+    private void openEditOrderDialog(SampleData.Order order, ListDataView<SampleData.Order, ?> dataView) {
+        TextField customer = new TextField("Customer");
+        customer.setValue(order.customer());
+
+        TextField amount = new TextField("Amount");
+        amount.setValue(order.amount());
+
+        Select<String> status = new Select<>();
+        status.setLabel("Status");
+        status.setItems("Pending", "Processing", "Completed", "Failed");
+        status.setValue(order.status());
+
+        DatePicker date = new DatePicker("Date");
+        date.setValue(order.date());
+
+        FormLayout form = new FormLayout(customer, amount, status, date);
+
+        Dialog dialog = new Dialog(form);
+        dialog.setHeaderTitle("Edit Order " + order.id());
+        dialog.setWidth("400px");
+
+        Button save = new Button("Save", e -> {
+            SampleData.Order updated = new SampleData.Order(
+                    order.id(),
+                    customer.getValue(),
+                    amount.getValue(),
+                    status.getValue(),
+                    date.getValue()
+            );
+            dataView.addItemAfter(updated, order);
+            dataView.removeItem(order);
+            dialog.close();
+            Notifications.show("Order " + order.id() + " updated successfully", NotificationVariant.SUCCESS);
+        });
+        save.addThemeVariants(ButtonVariant.PRIMARY);
+
+        Button cancel = new Button("Cancel", e -> dialog.close());
+        cancel.addThemeVariants(ButtonVariant.TERTIARY);
+
+        dialog.getFooter().add(cancel, save);
+        dialog.open();
+    }
+
+    /**
+     * Shows a confirmation dialog before deleting an order.
+     */
+    private void confirmDeleteOrder(SampleData.Order order, ListDataView<SampleData.Order, ?> dataView) {
+        ConfirmDialog confirm = new ConfirmDialog();
+        confirm.setHeader("Delete order " + order.id() + "?");
+        confirm.setText("Are you sure you want to permanently delete this order from " + order.customer() + "?");
+
+        confirm.setCancelable(true);
+        confirm.setConfirmText("Delete");
+        confirm.setConfirmButtonTheme("error primary");
+        confirm.addConfirmListener(e -> {
+            dataView.removeItem(order);
+            Notifications.show("Order " + order.id() + " deleted", NotificationVariant.ERROR);
+        });
+
+        confirm.open();
     }
 
     /**
